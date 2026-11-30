@@ -15,16 +15,36 @@ import { UpdateBreedingInput } from './inputs/update-breeding.input.js';
 
 import {
   BreedingStatus,
+  PregnancyResult,
   RabbitSex,
   RabbitStatus,
   TaskSourceType,
+  TaskStatus,
+  type Prisma,
 } from '../generated/prisma/client.js';
 
 import { computeBreedingCalendar } from '../common/calendar/breeding-calendar.js';
 import { GenealogyService } from '../genetics/genealogy.service.js';
 import { TaskAutomationService } from '../operations/automation/task-automation.service.js';
+import { AUTOMATION_KEYS } from '../operations/automation/task-planner.js';
 import { daysBetween, profileWarnings } from './reproduction-profile.js';
 import { MAX_FEMALES_PER_MALE_24H, femalesCoveredAround, maleLimitMessage, sameMatingDay } from './mating-rules.js';
+
+/** Statuts qu'on peut choisir à la main ; « Mise bas faite » passe par l'enregistrement de la mise bas. */
+const MANUAL_STATUSES: BreedingStatus[] = [
+  BreedingStatus.AWAITING_PALPATION,
+  BreedingStatus.PREGNANT,
+  BreedingStatus.NON_PREGNANT,
+  BreedingStatus.INCONCLUSIVE,
+  BreedingStatus.CANCELLED,
+];
+
+/** Statut choisi à la main → résultat de palpation noté. */
+const STATUS_RESULT: Partial<Record<BreedingStatus, PregnancyResult>> = {
+  [BreedingStatus.PREGNANT]: PregnancyResult.PREGNANT,
+  [BreedingStatus.NON_PREGNANT]: PregnancyResult.NOT_PREGNANT,
+  [BreedingStatus.INCONCLUSIVE]: PregnancyResult.INCONCLUSIVE,
+};
 
 /** Statuts pour lesquels la femelle est engagée dans un cycle. */
 export const ACTIVE_BREEDING_STATUSES = [
@@ -381,6 +401,8 @@ export class BreedingService {
     if (!breeding) {
       throw new NotFoundException('Accouplement introuvable.');
     }
+    const statusChange = input.status != null && input.status !== breeding.status ? input.status : null;
+    if (statusChange) await this.assertStatusChange(breeding, statusChange, currentUser.farmId);
     const structural = input.maleId !== undefined || input.breedingDate !== undefined;
     if (structural && breeding.birth) {
       throw new ConflictException(
@@ -437,9 +459,13 @@ export class BreedingService {
         },
         include: breedingInclude,
       });
+      if (statusChange) {
+        await this.applyStatus(tx, { ...breeding, breedingDate, femaleCode: breeding.female.code }, statusChange, currentUser.farmId);
+      }
+      const finalStatus = statusChange ?? breeding.status;
       if (
         (dateChanged || male.id !== breeding.maleId) &&
-        ACTIVE_BREEDING_STATUSES.includes(breeding.status as (typeof ACTIVE_BREEDING_STATUSES)[number])
+        ACTIVE_BREEDING_STATUSES.includes(finalStatus as (typeof ACTIVE_BREEDING_STATUSES)[number])
       ) {
         await this.tasks.onBreedingUpdated(
           currentUser.farmId,
@@ -459,7 +485,87 @@ export class BreedingService {
       }
       return result;
     });
-    return this.toModel(updated);
+    return statusChange ? this.findOne(updated.id, currentUser) : this.toModel(updated);
+  }
+
+  /** Vérifie qu'un statut choisi à la main est possible. */
+  private async assertStatusChange(
+    breeding: { id: string; femaleId: string; status: BreedingStatus; birth: { id: string } | null },
+    status: BreedingStatus,
+    farmId: string,
+  ) {
+    if (breeding.birth) {
+      throw new ConflictException('La mise bas est enregistrée : supprime-la d’abord pour changer le statut.');
+    }
+    if (status === BreedingStatus.BIRTH_RECORDED) {
+      throw new BadRequestException('Pour « Mise bas faite », enregistre la mise bas avec le bouton Mise bas.');
+    }
+    if (!MANUAL_STATUSES.includes(status)) {
+      throw new BadRequestException('Ce statut ne peut pas être choisi à la main.');
+    }
+    const isActive = (s: BreedingStatus) => ACTIVE_BREEDING_STATUSES.includes(s as (typeof ACTIVE_BREEDING_STATUSES)[number]);
+    if (isActive(status) && !isActive(breeding.status)) {
+      const other = await this.prisma.breeding.findFirst({
+        where: { farmId, femaleId: breeding.femaleId, id: { not: breeding.id }, status: { in: ACTIVE_BREEDING_STATUSES } },
+        include: { female: { select: { code: true } } },
+      });
+      if (other) {
+        throw new ConflictException(
+          `La femelle ${other.female.code} a déjà un autre accouplement en cours : annule-le ou termine-le d’abord.`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Statut choisi à la main : une palpation est notée pour Gestante / Vide /
+   * À repalper (la mise bas reste possible ensuite), et les tâches suivent.
+   */
+  private async applyStatus(
+    tx: Prisma.TransactionClient,
+    breeding: { id: string; femaleId: string; femaleCode: string; breedingDate: Date },
+    status: BreedingStatus,
+    farmId: string,
+  ) {
+    await tx.breeding.update({ where: { id: breeding.id }, data: { status } });
+
+    if (status === BreedingStatus.CANCELLED) {
+      await this.tasks.onBreedingCancelled(farmId, breeding.id, tx);
+      return;
+    }
+
+    // Retour dans le cycle : les rappels annulés (et la palpation, si elle est à refaire) reviennent.
+    if (status !== BreedingStatus.NON_PREGNANT) {
+      const reopen: string[] = [AUTOMATION_KEYS.NEST, AUTOMATION_KEYS.BIRTH];
+      const again = status === BreedingStatus.AWAITING_PALPATION || status === BreedingStatus.INCONCLUSIVE;
+      if (again) reopen.push(AUTOMATION_KEYS.PALPATION);
+      await tx.task.updateMany({
+        where: {
+          farmId,
+          sourceType: TaskSourceType.BREEDING,
+          sourceId: breeding.id,
+          automationKey: { in: reopen },
+          status: status === BreedingStatus.AWAITING_PALPATION ? { in: [TaskStatus.CANCELLED, TaskStatus.COMPLETED] } : TaskStatus.CANCELLED,
+        },
+        data: { status: TaskStatus.TODO, completedAt: null },
+      });
+    }
+
+    const result = STATUS_RESULT[status];
+    if (result) {
+      const now = new Date();
+      const checkDate = now < breeding.breedingDate ? breeding.breedingDate : now;
+      await tx.pregnancy.create({
+        data: { farmId, breedingId: breeding.id, checkDate, result, observation: 'Statut modifié à la main' },
+      });
+      await this.tasks.onPregnancyChecked(
+        farmId,
+        { id: breeding.id, femaleId: breeding.femaleId, femaleCode: breeding.femaleCode },
+        result,
+        checkDate,
+        tx,
+      );
+    }
   }
 
   /**
