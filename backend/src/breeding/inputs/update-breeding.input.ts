@@ -1,6 +1,8 @@
 import { Field, ID, InputType } from '@nestjs/graphql';
 
-/** Correction d'un accouplement (date, mâle, observation). */
+import { BreedingStatus } from '../graphql/breeding-status.enum.js';
+
+/** Correction d'un accouplement (date, mâle, statut, observation). */
 @InputType()
 export class UpdateBreedingInput {
   @Field(() => ID)
@@ -17,4 +19,10 @@ export class UpdateBreedingInput {
 
   @Field({ nullable: true, defaultValue: false })
   acknowledgeWarnings?: boolean;
+
+  @Field(() => BreedingStatus, {
+    nullable: true,
+    description: 'Statut corrigé à la main (palpation à faire, gestante, vide, à repalper, annulé)',
+  })
+  status?: BreedingStatus;
 }

@@ -1085,7 +1085,12 @@ export class RabbitsService {
       ...(input.purpose ? { purpose: input.purpose } : {}),
       ...(input.litterId ? { birthLitterId: input.litterId } : {}),
       ...(input.category === 'KIT'
-        ? { birthLitterId: { not: null }, purpose: 'FATTENING' as const }
+        ? {
+            birthLitterId: { not: null },
+            purpose: 'FATTENING' as const,
+            // Lapereaux : seuls les vivants sont listés et comptés (les morts, vendus… restent dans l'historique).
+            ...(input.status ? {} : { status: 'ACTIVE' as const }),
+          }
         : input.category === 'ADULT'
           ? { NOT: { birthLitterId: { not: null }, purpose: 'FATTENING' as const } }
           : {}),

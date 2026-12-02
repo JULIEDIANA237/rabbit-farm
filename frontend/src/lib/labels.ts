@@ -153,6 +153,8 @@ export function label(map: Labels, value?: string | null): string {
   return map[value] ?? value;
 }
 
-export function options(map: Labels) {
-  return Object.entries(map).map(([value, text]) => ({ value, label: text }));
+/** Options d'une liste ; `only` limite aux valeurs données, dans cet ordre. */
+export function options(map: Labels, only?: string[]) {
+  const entries = only ? only.map((value) => [value, map[value] ?? value] as const) : Object.entries(map);
+  return entries.map(([value, text]) => ({ value, label: text }));
 }

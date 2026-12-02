@@ -881,6 +881,15 @@ function ActionModal({ action, onClose }: { action: Action; onClose: () => void 
 }
 
 /** Correction d'un accouplement et de ses palpations. */
+const MANUAL_STATUSES = ['AWAITING_PALPATION', 'PREGNANT', 'NON_PREGNANT', 'INCONCLUSIVE', 'CANCELLED'];
+const STATUS_HINT: Record<string, string> = {
+  AWAITING_PALPATION: 'La palpation redevient à faire',
+  PREGNANT: 'Une palpation positive est notée : la mise bas pourra être enregistrée',
+  NON_PREGNANT: 'Une palpation négative est notée : nid et mise bas sont retirés des tâches',
+  INCONCLUSIVE: 'Une nouvelle palpation est prévue',
+  CANCELLED: 'Les tâches de cet accouplement sont annulées',
+};
+
 function EditBreedingModal({ breeding, onClose }: { breeding: Breeding; onClose: () => void }) {
   const males = useRabbitOptions({ sex: 'MALE' });
   const locked = Boolean(breeding.birthId);
@@ -888,7 +897,12 @@ function EditBreedingModal({ breeding, onClose }: { breeding: Breeding; onClose:
     maleId: breeding.male?.id ?? '',
     breedingDate: toDateInput(breeding.breedingDate),
     observation: breeding.observation ?? '',
+    status: breeding.status,
   });
+  // Statuts qu'on peut choisir à la main (« Mise bas faite » passe par le bouton Mise bas).
+  const statusOptions = MANUAL_STATUSES.includes(breeding.status)
+    ? options(BREEDING_STATUS, MANUAL_STATUSES)
+    : [{ value: breeding.status, label: label(BREEDING_STATUS, breeding.status) }, ...options(BREEDING_STATUS, MANUAL_STATUSES)];
   const [acknowledge, setAcknowledge] = useState(false);
   const [save, { loading, error }] = useMutation(UPDATE, { refetchQueries: [...refetchQueries, 'Tasks', 'HeaderTasks'] });
   const { data: checks } = useQuery<{
@@ -920,6 +934,7 @@ function EditBreedingModal({ breeding, onClose }: { breeding: Breeding; onClose:
                         breedingDate: fromDateInput(values.breedingDate),
                         observation: values.observation,
                         acknowledgeWarnings: acknowledge,
+                        ...(values.status !== breeding.status ? { status: values.status } : {}),
                       },
                 },
               })
@@ -943,6 +958,9 @@ function EditBreedingModal({ breeding, onClose }: { breeding: Breeding; onClose:
         </Field>
         <Field label="Mâle">
           <Select disabled={locked} options={males.options} {...bind('maleId')} />
+        </Field>
+        <Field label="Statut" hint={STATUS_HINT[values.status]}>
+          <Select disabled={locked} options={statusOptions} {...bind('status')} />
         </Field>
       </FormGrid>
       <Field label="Observation">
