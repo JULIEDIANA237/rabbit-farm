@@ -58,6 +58,12 @@ describe('Saillie antérieure (intégration)', () => {
     const kits = await prisma.rabbit.findMany({ where: { birthLitterId: birth.litter!.id, status: 'ACTIVE' } });
     expect(kits).toHaveLength(6);
     expect(kits.every((k) => k.motherId === mother)).toBe(true);
+    // Page Lapereaux : le lapereau mort n'est ni listé ni compté.
+    const { rabbitsPaginated } = await run(
+      `query ($input: RabbitsPaginationInput) { rabbitsPaginated(input: $input) { total items { motherId } } }`,
+      { input: { category: 'KIT', pageSize: 60 } },
+    );
+    expect(rabbitsPaginated.items.filter((r: { motherId: string }) => r.motherId === mother)).toHaveLength(6);
     expect(await prisma.lotMembership.count({ where: { rabbitId: { in: kits.map((k) => k.id) } } })).toBe(0);
     const weaning = await prisma.task.findFirst({ where: { sourceId: birth.id, automationKey: 'LITTER_WEANING', status: 'TODO' } });
     expect(weaning).toBeTruthy();
