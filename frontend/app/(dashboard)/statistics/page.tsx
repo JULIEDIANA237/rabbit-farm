@@ -1,15 +1,15 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { gql } from '@apollo/client';
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Download, FileSpreadsheet } from 'lucide-react';
 
 import { Button, Card, ErrorBox, Field, Grid, Input, Loading, PageHeader, Stat, Table } from '@/components/ui/kit';
-import { formatMoney, formatNumber, formatPercent, fromDateInput, toDateInput } from '@/lib/format';
+import { formatDate, formatMoney, formatNumber, formatPercent, fromDateInput, toDateInput } from '@/lib/format';
 import { EXPENSE_CATEGORY, PAYMENT_METHOD, PURPOSE, RABBIT_STATUS, SALE_STATUS, SEX, label } from '@/lib/labels';
 import { downloadExcel, excelDate, type ExcelSheet } from '@/lib/export-excel';
-import { downloadPdf } from '@/lib/export-pdf';
+import { downloadReportPdf } from '@/lib/export-pdf';
 
 const STATS = gql`
   query FarmStatistics($from: DateTime, $to: DateTime) {
@@ -33,15 +33,43 @@ const STATS = gql`
         averageWeaningWeight
         fatteningDeaths
         totalDeaths
-        deathsByCause { label value }
-        weightByAge { label sampleCount averageWeight }
+        deathsByCause {
+          label
+          value
+        }
+        weightByAge {
+          label
+          sampleCount
+          averageWeight
+        }
       }
       genetic {
-        bestMothers { rabbitId rabbitCode litters bornAlive weaned averageLitterSize survivalRate weaningRate }
-        bestFathers { rabbitId rabbitCode litters bornAlive weaned averageLitterSize survivalRate weaningRate }
+        bestMothers {
+          rabbitId
+          rabbitCode
+          litters
+          bornAlive
+          weaned
+          averageLitterSize
+          survivalRate
+          weaningRate
+        }
+        bestFathers {
+          rabbitId
+          rabbitCode
+          litters
+          bornAlive
+          weaned
+          averageLitterSize
+          survivalRate
+          weaningRate
+        }
         blockedPairs
         riskyPairs
-        breedDistribution { label value }
+        breedDistribution {
+          label
+          value
+        }
       }
       finance {
         revenue
@@ -52,14 +80,31 @@ const STATS = gql`
         rabbitsSold
         kgSold
         estimatedCostPerKg
-        expensesByCategory { label value }
-        monthly { month revenue expenses margin }
+        expensesByCategory {
+          label
+          value
+        }
+        monthly {
+          month
+          revenue
+          expenses
+          margin
+        }
       }
       population {
         active
-        bySex { label value }
-        byPurpose { label value }
-        exits { label value }
+        bySex {
+          label
+          value
+        }
+        byPurpose {
+          label
+          value
+        }
+        exits {
+          label
+          value
+        }
       }
     }
   }
@@ -113,7 +158,15 @@ interface Stats {
   population: { active: number; bySex: LV[]; byPurpose: LV[]; exits: LV[] };
 }
 
-function Bars({ items, format = (v: number) => formatNumber(v), labels }: { items: LV[]; format?: (v: number) => string; labels?: Record<string, string> }) {
+function Bars({
+  items,
+  format = (v: number) => formatNumber(v),
+  labels,
+}: {
+  items: LV[];
+  format?: (v: number) => string;
+  labels?: Record<string, string>;
+}) {
   const max = Math.max(1, ...items.map((i) => i.value));
   if (!items.length) return <p className="text-sm text-slate-500">Aucune donnée sur la période.</p>;
   return (
@@ -139,7 +192,11 @@ function MonthlyChart({ months }: { months: Stats['finance']['monthly'] }) {
     <div>
       <div className="flex h-48 items-end gap-1">
         {months.map((m) => (
-          <div key={m.month} className="flex flex-1 flex-col items-center gap-1" title={`${m.month} · ventes ${formatMoney(m.revenue)} · dépenses ${formatMoney(m.expenses)}`}>
+          <div
+            key={m.month}
+            className="flex flex-1 flex-col items-center gap-1"
+            title={`${m.month} · ventes ${formatMoney(m.revenue)} · dépenses ${formatMoney(m.expenses)}`}
+          >
             <div className="flex h-40 w-full items-end justify-center gap-0.5">
               <div className="w-1/2 rounded-t bg-emerald-500" style={{ height: `${(m.revenue / max) * 100}%` }} />
               <div className="w-1/2 rounded-t bg-amber-400" style={{ height: `${(m.expenses / max) * 100}%` }} />
@@ -149,8 +206,12 @@ function MonthlyChart({ months }: { months: Stats['finance']['monthly'] }) {
         ))}
       </div>
       <div className="mt-3 flex gap-4 text-xs text-slate-600">
-        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded bg-emerald-500" /> Ventes</span>
-        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded bg-amber-400" /> Dépenses</span>
+        <span className="flex items-center gap-1">
+          <span className="h-2 w-2 rounded bg-emerald-500" /> Ventes
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2 w-2 rounded bg-amber-400" /> Dépenses
+        </span>
       </div>
     </div>
   );
@@ -166,7 +227,9 @@ const LISTS_FOR_EXPORT = gql`
       totalAmount
       paidAmount
       remainingAmount
-      items { description }
+      items {
+        description
+      }
     }
     expenses {
       id
@@ -181,8 +244,25 @@ const LISTS_FOR_EXPORT = gql`
 `;
 
 interface ExportLists {
-  sales: Array<{ id: string; saleDate: string; customerName: string | null; status: string; totalAmount: number; paidAmount: number; remainingAmount: number; items: Array<{ description: string }> }>;
-  expenses: Array<{ id: string; date: string; category: string; description: string | null; supplier: string | null; paymentMethod: string | null; amount: number }>;
+  sales: Array<{
+    id: string;
+    saleDate: string;
+    customerName: string | null;
+    status: string;
+    totalAmount: number;
+    paidAmount: number;
+    remainingAmount: number;
+    items: Array<{ description: string }>;
+  }>;
+  expenses: Array<{
+    id: string;
+    date: string;
+    category: string;
+    description: string | null;
+    supplier: string | null;
+    paymentMethod: string | null;
+    amount: number;
+  }>;
 }
 
 const pct = (value?: number | null) => (value == null ? null : Math.round(value * 10) / 10);
@@ -225,8 +305,18 @@ function buildSheets(s: Stats, lists: ExportLists, from: string, to: string): Ex
         ['Lapins actifs', s.population.active],
       ],
     },
-    { name: 'Mensuel', rows: [['Mois', 'Ventes (FCFA)', 'Dépenses (FCFA)', 'Marge (FCFA)'], ...f.monthly.map((m) => [m.month, m.revenue, m.expenses, m.margin])] },
-    { name: 'Dépenses par catégorie', widths: [26, 18], rows: [['Catégorie', 'Montant (FCFA)'], ...f.expensesByCategory.map((c) => [label(EXPENSE_CATEGORY, c.label), c.value])] },
+    {
+      name: 'Mensuel',
+      rows: [
+        ['Mois', 'Ventes (FCFA)', 'Dépenses (FCFA)', 'Marge (FCFA)'],
+        ...f.monthly.map((m) => [m.month, m.revenue, m.expenses, m.margin]),
+      ],
+    },
+    {
+      name: 'Dépenses par catégorie',
+      widths: [26, 18],
+      rows: [['Catégorie', 'Montant (FCFA)'], ...f.expensesByCategory.map((c) => [label(EXPENSE_CATEGORY, c.label), c.value])],
+    },
     {
       name: 'Ventes',
       widths: [12, 26, 40, 16, 16, 16, 20],
@@ -234,7 +324,15 @@ function buildSheets(s: Stats, lists: ExportLists, from: string, to: string): Ex
         ['Date', 'Client', 'Articles', 'Total', 'Payé', 'Reste', 'Statut'],
         ...lists.sales
           .filter((sale) => inPeriod(sale.saleDate))
-          .map((sale) => [excelDate(sale.saleDate), sale.customerName ?? 'Client de passage', sale.items.map((i) => i.description).join(', '), sale.totalAmount, sale.paidAmount, sale.remainingAmount, label(SALE_STATUS, sale.status)]),
+          .map((sale) => [
+            excelDate(sale.saleDate),
+            sale.customerName ?? 'Client de passage',
+            sale.items.map((i) => i.description).join(', '),
+            sale.totalAmount,
+            sale.paidAmount,
+            sale.remainingAmount,
+            label(SALE_STATUS, sale.status),
+          ]),
       ],
     },
     {
@@ -244,14 +342,27 @@ function buildSheets(s: Stats, lists: ExportLists, from: string, to: string): Ex
         ['Date', 'Catégorie', 'Description', 'Fournisseur', 'Paiement', 'Montant'],
         ...lists.expenses
           .filter((expense) => inPeriod(expense.date))
-          .map((expense) => [excelDate(expense.date), label(EXPENSE_CATEGORY, expense.category), expense.description ?? '', expense.supplier ?? '', expense.paymentMethod ? label(PAYMENT_METHOD, expense.paymentMethod) : '', expense.amount]),
+          .map((expense) => [
+            excelDate(expense.date),
+            label(EXPENSE_CATEGORY, expense.category),
+            expense.description ?? '',
+            expense.supplier ?? '',
+            expense.paymentMethod ? label(PAYMENT_METHOD, expense.paymentMethod) : '',
+            expense.amount,
+          ]),
       ],
     },
     { name: 'Meilleures mères', rows: breeders(s.genetic.bestMothers) },
     { name: 'Meilleurs pères', rows: breeders(s.genetic.bestFathers) },
-    { name: 'Causes de mortalité', widths: [30, 12], rows: [['Cause', 'Morts'], ...t.deathsByCause.map((c) => [c.label, c.value])] },
+    {
+      name: 'Causes de mortalité',
+      widths: [30, 12],
+      rows: [['Cause', 'Morts'], ...t.deathsByCause.map((c) => [c.label, c.value])],
+    },
   ];
 }
+
+const DETAIL_SHEETS = ['Ventes', 'Dépenses'];
 
 const breederColumns = [
   { header: 'Reproducteur', cell: (b: Breeder & { id: string }) => <strong>{b.rabbitCode}</strong> },
@@ -276,14 +387,25 @@ export default function StatisticsPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [pdfing, setPdfing] = useState(false);
-  const pageRef = useRef<HTMLDivElement>(null);
 
   async function exportPdf() {
-    if (!pageRef.current) return;
+    if (!s) return;
     setPdfing(true);
     setExportError(null);
     try {
-      await downloadPdf(pageRef.current, `rabbitfarm-statistiques-${from}-au-${to}.pdf`);
+      // Rapport lisible : l'essentiel seulement. Le détail des ventes et dépenses reste dans l'export Excel.
+      const sheets = buildSheets(s, { sales: [], expenses: [] }, from, to).filter((sheet) => !DETAIL_SHEETS.includes(sheet.name));
+      const tables = sheets.map((sheet) => ({
+        title: sheet.name,
+        widths: sheet.widths,
+        rows: sheet.name === 'Synthèse' ? sheet.rows.filter((row) => row[0] !== 'Période') : sheet.rows,
+      }));
+      await downloadReportPdf(
+        `rabbitfarm-statistiques-${from}-au-${to}.pdf`,
+        'Statistiques de l’élevage',
+        `Période du ${formatDate(from)} au ${formatDate(to)}`,
+        tables,
+      );
     } catch (caught) {
       setExportError(caught instanceof Error ? caught.message : 'Le PDF n’a pas pu être créé.');
     } finally {
@@ -307,7 +429,7 @@ export default function StatisticsPage() {
   }
 
   return (
-    <div ref={pageRef} className="space-y-6 bg-slate-50">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Statistiques"
         title="Performances de l'élevage"
@@ -338,14 +460,44 @@ export default function StatisticsPage() {
         <>
           <h2 className="text-lg font-semibold text-slate-900">Reproduction et naissances</h2>
           <Grid>
-            <Stat label="Fertilité (palpations +)" value={formatPercent(s.technical.fertilityRate)} hint={`${s.technical.positivePalpations}/${s.technical.palpations} palpations · ${s.technical.breedings} saillies`} tone="success" />
-            <Stat label="Taille moyenne de portée" value={formatNumber(s.technical.averageLitterSize)} hint={`${s.technical.births} mises bas · ${s.technical.liveBorn} nés vivants`} />
-            <Stat label="Mortinatalité" value={formatPercent(s.technical.stillBirthRate)} hint={`${s.technical.stillBorn} mort-né${s.technical.stillBorn > 1 ? 's' : ''} sur ${s.technical.liveBorn + s.technical.stillBorn} naissances`} />
-            <Stat label="Mortalité avant sevrage" value={formatPercent(s.technical.preWeaningMortalityRate)} hint={`${s.technical.preWeaningDeaths} morts`} tone={s.technical.preWeaningDeaths ? 'warning' : 'default'} />
-            <Stat label="Taux de sevrage" value={formatPercent(s.technical.weaningRate)} hint={`${s.technical.weaned} sevrés`} tone="info" />
-            <Stat label="Poids moyen au sevrage" value={s.technical.averageWeaningWeight != null ? `${formatNumber(s.technical.averageWeaningWeight, 3)} kg` : '—'} />
+            <Stat
+              label="Fertilité (palpations +)"
+              value={formatPercent(s.technical.fertilityRate)}
+              hint={`${s.technical.positivePalpations}/${s.technical.palpations} palpations · ${s.technical.breedings} saillies`}
+              tone="success"
+            />
+            <Stat
+              label="Taille moyenne de portée"
+              value={formatNumber(s.technical.averageLitterSize)}
+              hint={`${s.technical.births} mises bas · ${s.technical.liveBorn} nés vivants`}
+            />
+            <Stat
+              label="Mortinatalité"
+              value={formatPercent(s.technical.stillBirthRate)}
+              hint={`${s.technical.stillBorn} mort-né${s.technical.stillBorn > 1 ? 's' : ''} sur ${s.technical.liveBorn + s.technical.stillBorn} naissances`}
+            />
+            <Stat
+              label="Mortalité avant sevrage"
+              value={formatPercent(s.technical.preWeaningMortalityRate)}
+              hint={`${s.technical.preWeaningDeaths} morts`}
+              tone={s.technical.preWeaningDeaths ? 'warning' : 'default'}
+            />
+            <Stat
+              label="Taux de sevrage"
+              value={formatPercent(s.technical.weaningRate)}
+              hint={`${s.technical.weaned} sevrés`}
+              tone="info"
+            />
+            <Stat
+              label="Poids moyen au sevrage"
+              value={s.technical.averageWeaningWeight != null ? `${formatNumber(s.technical.averageWeaningWeight, 3)} kg` : '—'}
+            />
             <Stat label="Morts en engraissement" value={s.technical.fatteningDeaths} />
-            <Stat label="Mortalité totale" value={s.technical.totalDeaths} tone={s.technical.totalDeaths ? 'danger' : 'default'} />
+            <Stat
+              label="Mortalité totale"
+              value={s.technical.totalDeaths}
+              tone={s.technical.totalDeaths ? 'danger' : 'default'}
+            />
           </Grid>
 
           <div className="grid gap-6 lg:grid-cols-2">
@@ -355,7 +507,10 @@ export default function StatisticsPage() {
                 columns={[
                   { header: 'Âge', cell: (w) => w.label },
                   { header: 'Animaux pesés', cell: (w) => w.sampleCount },
-                  { header: 'Poids moyen', cell: (w) => (w.averageWeight != null ? `${formatNumber(w.averageWeight, 3)} kg` : '—') },
+                  {
+                    header: 'Poids moyen',
+                    cell: (w) => (w.averageWeight != null ? `${formatNumber(w.averageWeight, 3)} kg` : '—'),
+                  },
                 ]}
               />
             </Card>
@@ -366,24 +521,45 @@ export default function StatisticsPage() {
 
           <h2 className="text-lg font-semibold text-slate-900">Génétique</h2>
           <Grid cols={2}>
-            <Stat label="Couples interdits (reproducteurs actifs)" value={s.genetic.blockedPairs} tone={s.genetic.blockedPairs ? 'danger' : 'default'} />
+            <Stat
+              label="Couples interdits (reproducteurs actifs)"
+              value={s.genetic.blockedPairs}
+              tone={s.genetic.blockedPairs ? 'danger' : 'default'}
+            />
             <Stat label="Couples à risque" value={s.genetic.riskyPairs} tone={s.genetic.riskyPairs ? 'warning' : 'default'} />
           </Grid>
           <div className="grid gap-6 lg:grid-cols-2">
             <Card title="Meilleures mères">
-              <Table rows={s.genetic.bestMothers.map((b) => ({ ...b, id: b.rabbitId }))} columns={breederColumns} empty="Aucune portée sur la période" />
+              <Table
+                rows={s.genetic.bestMothers.map((b) => ({ ...b, id: b.rabbitId }))}
+                columns={breederColumns}
+                empty="Aucune portée sur la période"
+              />
             </Card>
             <Card title="Meilleurs pères">
-              <Table rows={s.genetic.bestFathers.map((b) => ({ ...b, id: b.rabbitId }))} columns={breederColumns} empty="Aucune portée sur la période" />
+              <Table
+                rows={s.genetic.bestFathers.map((b) => ({ ...b, id: b.rabbitId }))}
+                columns={breederColumns}
+                empty="Aucune portée sur la période"
+              />
             </Card>
           </div>
 
           <h2 className="text-lg font-semibold text-slate-900">Finances</h2>
           <Grid>
-            <Stat label="Chiffre d'affaires" value={formatMoney(s.finance.revenue)} tone="success" hint={`${s.finance.rabbitsSold} lapins · ${formatNumber(s.finance.kgSold)} kg`} />
+            <Stat
+              label="Chiffre d'affaires"
+              value={formatMoney(s.finance.revenue)}
+              tone="success"
+              hint={`${s.finance.rabbitsSold} lapins · ${formatNumber(s.finance.kgSold)} kg`}
+            />
             <Stat label="Dépenses" value={formatMoney(s.finance.expenses)} tone="warning" />
             <Stat label="Marge" value={formatMoney(s.finance.margin)} tone={s.finance.margin >= 0 ? 'success' : 'danger'} />
-            <Stat label="Coût de revient estimé" value={s.finance.estimatedCostPerKg != null ? `${formatMoney(s.finance.estimatedCostPerKg)}/kg` : '—'} hint={`Encaissé ${formatMoney(s.finance.collected)} · reste ${formatMoney(s.finance.outstanding)}`} />
+            <Stat
+              label="Coût de revient estimé"
+              value={s.finance.estimatedCostPerKg != null ? `${formatMoney(s.finance.estimatedCostPerKg)}/kg` : '—'}
+              hint={`Encaissé ${formatMoney(s.finance.collected)} · reste ${formatMoney(s.finance.outstanding)}`}
+            />
           </Grid>
           <div className="grid gap-6 lg:grid-cols-2">
             <Card title="Ventes et dépenses (12 mois)">
@@ -396,9 +572,15 @@ export default function StatisticsPage() {
 
           <h2 className="text-lg font-semibold text-slate-900">Population ({s.population.active} lapins actifs)</h2>
           <div className="grid gap-6 lg:grid-cols-3">
-            <Card title="Par sexe"><Bars items={s.population.bySex} format={(v) => String(v)} labels={SEX} /></Card>
-            <Card title="Par destination"><Bars items={s.population.byPurpose} format={(v) => String(v)} labels={PURPOSE} /></Card>
-            <Card title="Par race"><Bars items={s.genetic.breedDistribution} format={(v) => String(v)} /></Card>
+            <Card title="Par sexe">
+              <Bars items={s.population.bySex} format={(v) => String(v)} labels={SEX} />
+            </Card>
+            <Card title="Par destination">
+              <Bars items={s.population.byPurpose} format={(v) => String(v)} labels={PURPOSE} />
+            </Card>
+            <Card title="Par race">
+              <Bars items={s.genetic.breedDistribution} format={(v) => String(v)} />
+            </Card>
           </div>
           <Card title="Sorties sur la période">
             <Bars items={s.population.exits} format={(v) => String(v)} labels={RABBIT_STATUS} />
