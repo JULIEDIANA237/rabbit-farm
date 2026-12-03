@@ -1,15 +1,15 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { gql } from '@apollo/client';
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Download, FileSpreadsheet } from 'lucide-react';
 
 import { Button, Card, ErrorBox, Field, Grid, Input, Loading, PageHeader, Stat, Table } from '@/components/ui/kit';
-import { formatMoney, formatNumber, formatPercent, fromDateInput, toDateInput } from '@/lib/format';
+import { formatDate, formatMoney, formatNumber, formatPercent, fromDateInput, toDateInput } from '@/lib/format';
 import { EXPENSE_CATEGORY, PAYMENT_METHOD, PURPOSE, RABBIT_STATUS, SALE_STATUS, SEX, label } from '@/lib/labels';
 import { downloadExcel, excelDate, type ExcelSheet } from '@/lib/export-excel';
-import { downloadPdf } from '@/lib/export-pdf';
+import { downloadReportPdf } from '@/lib/export-pdf';
 
 const STATS = gql`
   query FarmStatistics($from: DateTime, $to: DateTime) {
@@ -253,6 +253,8 @@ function buildSheets(s: Stats, lists: ExportLists, from: string, to: string): Ex
   ];
 }
 
+const DETAIL_SHEETS = ['Ventes', 'Dépenses'];
+
 const breederColumns = [
   { header: 'Reproducteur', cell: (b: Breeder & { id: string }) => <strong>{b.rabbitCode}</strong> },
   { header: 'Portées', cell: (b: Breeder) => b.litters },
@@ -276,14 +278,25 @@ export default function StatisticsPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [pdfing, setPdfing] = useState(false);
-  const pageRef = useRef<HTMLDivElement>(null);
 
   async function exportPdf() {
-    if (!pageRef.current) return;
+    if (!s) return;
     setPdfing(true);
     setExportError(null);
     try {
-      await downloadPdf(pageRef.current, `rabbitfarm-statistiques-${from}-au-${to}.pdf`);
+      // Rapport lisible : l'essentiel seulement. Le détail des ventes et dépenses reste dans l'export Excel.
+      const sheets = buildSheets(s, { sales: [], expenses: [] }, from, to).filter((sheet) => !DETAIL_SHEETS.includes(sheet.name));
+      const tables = sheets.map((sheet) => ({
+        title: sheet.name,
+        widths: sheet.widths,
+        rows: sheet.name === 'Synthèse' ? sheet.rows.filter((row) => row[0] !== 'Période') : sheet.rows,
+      }));
+      await downloadReportPdf(
+        `rabbitfarm-statistiques-${from}-au-${to}.pdf`,
+        'Statistiques de l’élevage',
+        `Période du ${formatDate(from)} au ${formatDate(to)}`,
+        tables,
+      );
     } catch (caught) {
       setExportError(caught instanceof Error ? caught.message : 'Le PDF n’a pas pu être créé.');
     } finally {
@@ -307,7 +320,7 @@ export default function StatisticsPage() {
   }
 
   return (
-    <div ref={pageRef} className="space-y-6 bg-slate-50">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Statistiques"
         title="Performances de l'élevage"
